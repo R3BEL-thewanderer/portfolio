@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { motion, useScroll, useTransform, MotionValue, AnimatePresence } from "framer-motion";
 import { Github, Linkedin, Mail, FileText, Globe, Sparkles } from "lucide-react";
 import Hls from "hls.js";
-import emailjs from "@emailjs/browser";
 
 // Lazy load Three.js galaxy to reduce initial bundle & unblock main thread
 const GalaxyCanvas = lazy(() => import("./components/GalaxyCanvas"));
@@ -661,28 +660,42 @@ const CTASection = () => {
     }
   }, []);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    setBtnText("Sending...");
-    
-    // IMPORTANT: Replace these with your actual EmailJS credentials
-    // You cannot pass your destination email here directly. You must configure
-    // ashishhsingh4444@gmail.com as the destination in the EmailJS dashboard.
-    const serviceId = "YOUR_SERVICE_ID";
-    const templateId = "YOUR_TEMPLATE_ID";
-    const publicKey = "YOUR_PUBLIC_KEY";
+  useEffect(() => {
+    if (btnText !== "Sent Successfully!" && btnText !== "Error Sending") return;
+    const timeout = window.setTimeout(() => setBtnText("Send Message"), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [btnText]);
 
-    emailjs.sendForm(serviceId, templateId, form, publicKey)
-      .then(() => {
-          setBtnText("Sent Successfully!");
-          form.reset();
-          setTimeout(() => setBtnText("Send Message"), 4000);
-      }, (error) => {
-          console.error(error.text);
-          setBtnText("Error Sending");
-          setTimeout(() => setBtnText("Send Message"), 4000);
+  const isSending = btnText === "Sending...";
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isSending || btnText === "Sent Successfully!") return;
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    setBtnText("Sending...");
+
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: fields.get("email"),
+          mobile: fields.get("mobile"),
+          message: fields.get("message"),
+        }),
       });
+
+      if (!response.ok || (await response.json()).success !== true) {
+        setBtnText("Error Sending");
+        return;
+      }
+
+      form.reset();
+      setBtnText("Sent Successfully!");
+    } catch {
+      setBtnText("Error Sending");
+    }
   };
 
   return (
@@ -710,17 +723,19 @@ const CTASection = () => {
         </motion.p>
 
         <motion.form {...fadeUp(0.3)} className="w-full flex flex-col gap-4" onSubmit={handleSubmit}>
-          <input name="email" type="email" placeholder="Your Email address" className="form-input" required autoComplete="email" />
-          <input name="mobile" type="tel" placeholder="Mobile Number (Optional)" className="form-input" autoComplete="tel" />
-          <textarea name="message" placeholder="How can I help you?" className="form-input" rows={4} style={{ resize: "none" }} required />
+          <input name="email" type="email" placeholder="Your Email address" className="form-input" required autoComplete="email" maxLength={254} readOnly={isSending} />
+          <input name="mobile" type="tel" placeholder="Mobile Number (Optional)" className="form-input" autoComplete="tel" maxLength={64} readOnly={isSending} />
+          <textarea name="message" placeholder="How can I help you?" className="form-input" rows={4} style={{ resize: "none" }} required maxLength={2000} readOnly={isSending} />
           <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             type="submit"
+            disabled={isSending || btnText === "Sent Successfully!"}
             className="bg-foreground text-background font-heading font-bold rounded-xl px-8 py-3.5 text-sm tracking-[0.08em] uppercase mt-2 transition-transform"
           >
             {btnText}
           </motion.button>
+          <span role="status" className="sr-only">{btnText === "Send Message" ? "" : btnText}</span>
         </motion.form>
 
       </div>
